@@ -227,8 +227,11 @@ export class WhisperboxClient {
    * @param {object} o
    * @param {{get(k:string):Promise<string|null>, set(k:string,v:string):Promise<void>}} o.store       durable app data
    * @param {{get(k:string):Promise<string|null>, set(k:string,v:string):Promise<void>}} [o.secrets] identity key (defaults to store)
-   * @param {(bytes:Uint8Array)=>Promise<void>} o.send   publish one envelope on TOPIC
+   * @param {(bytes:Uint8Array, topic?:string)=>Promise<void>} o.send   publish one frame (wire v2: on its bucket topic)
+   * @param {(topics:string[])=>void} [o.join]   subscribe to bucket topics
+   * @param {()=>any} [o.pull]   a Store pull of the joined topics
    * @param {()=>number} [o.now]
+   * @param {number} [o.minuteMs]   tests only: a shorter "minute"
    */
   constructor(o) {
     this.store = o.store; this.secrets = o.secrets || o.store; this.sendRaw = o.send; this.now = o.now || (() => Date.now());

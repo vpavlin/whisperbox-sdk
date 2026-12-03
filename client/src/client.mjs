@@ -1452,7 +1452,9 @@ export class WhisperboxClient {
     const pub = this.log.find((e) => e.type === EventType.FORM_PUBLISH && e.id === "form:" + formId && lc(e.payload?.creator ?? "") === f.creator);
     if (!pub) return { ok: false, error: "this device doesn't hold the form's signed definition yet" };
     const ups = this.log.filter((e) => e.type === EventType.FORM_UPDATE && lc(e.payload?.formId ?? "") === formId && lc(e.payload?.author ?? "") === f.creator);
-    const file = { whisperbox: "form", v: 1, formId, creator: f.creator, title: f.title || "", link: `whisperbox://form?id=${formId}&by=${f.creator}`, events: [pub, ...ups] };
+    const file = { whisperbox: "form", v: 1, formId, creator: f.creator, title: f.title || "", link: `whisperbox://form?id=${formId}&by=${f.creator}`, events: [pub, ...ups],
+      // since 1.3.1, so a co-owner's receipt counts with the creator off; older versions ignore the key
+      grants: this.log.filter((e) => e.type === EventType.FORM_COOWNER && lc(e.payload?.formId ?? "") === formId && lc(e.payload?.author ?? "") === f.creator) };
     return { ok: true, formId, file: JSON.stringify(file, null, 2) };
   }
   /** Open a form from such a file: every event checked as if from the network, the creator pinned (as the core). */
@@ -1468,10 +1470,16 @@ export class WhisperboxClient {
     for (const e of file.events.slice(1))
       if (!wellFormedEvent(e) || e.type !== EventType.FORM_UPDATE || lc(e.payload?.formId ?? "") !== formId || lc(e.payload?.author ?? "") !== creator || !C.verifyEvent(e))
         return { ok: false, error: "this file carries something other than its creator's form - refusing it" };
+    const grants = file.grants ?? [];
+    if (!Array.isArray(grants) || grants.length > 64) return { ok: false, error: "the form in this file is malformed" };
+    for (const e of grants)
+      if (!wellFormedEvent(e) || e.type !== EventType.FORM_COOWNER || lc(e.payload?.formId ?? "") !== formId || lc(e.payload?.author ?? "") !== creator || !C.verifyEvent(e))
+        return { ok: false, error: "this file carries something other than its creator's form - refusing it" };
     const r = this.importForm(`whisperbox://form?id=${formId}&by=${creator}`);
     if (!r.ok) return r;
     // through the network's admission path (shape, budget, signature, caps)
-    this.ingest(file.events.map((e) => C.utf8Encode(JSON.stringify({ v: 1, type: "EVENT", event: e }))));
+    // one call per event: ingest() takes candidates for ONE message and stops at the first that decodes
+    for (const e of [...file.events, ...grants]) this.ingest([C.utf8Encode(JSON.stringify({ v: 1, type: "EVENT", event: e }))]);
     const have = this.state().forms[formId]?.creator === creator;
     this.emit();
     return { ok: true, formId, creator, pending: !have };

@@ -92,3 +92,25 @@ test("ADR 0023: form files - export, open offline, refuse tampered or padded fil
   assert.ok(f.pinnedCreator === a.identity.address && f.canRespond);
   assert.ok(lone.submitResponse(fid, ans(true)).ok);
 });
+
+test("ADR 0023: form files carry the co-owner grants; a forged one is refused", async () => {
+  const { a, b } = await pair();
+  const fid = a.createForm({ title: "Shared", questions: [{ id: "q1", type: "boolean", text: "ok?" }] }).formId;
+  assert.ok(a.addCoOwner(fid, b.identity.pubHex).ok);
+  const file = a.exportForm(fid).file, fj = JSON.parse(file);
+  assert.equal(fj.grants.length, 1);
+  assert.equal(fj.events.length, 1);   // older versions read only these
+  const lone = new WhisperboxClient({ receiptDelayMs: 0, store: mem(), send: async () => {} });
+  await lone.init();
+  const bad = JSON.parse(file); bad.grants[0].payload.owner = lone.identity.address;
+  assert.ok(!lone.importFormFile(JSON.stringify(bad)).ok, "forged grant");
+  assert.ok(lone.importFormFile(file).ok);
+  assert.ok(lone.state().forms[fid].coOwners.some((o) => o.address === b.identity.address));
+  // edited: the new file is version 2, opened fresh or over the old one
+  assert.ok(a.updateForm(fid, { title: "Shared", questions: [{ id: "q1", type: "boolean", text: "ok?" }], thankYou: "Thanks!" }).ok);
+  const v2 = a.exportForm(fid).file;
+  assert.equal(JSON.parse(v2).events.length, 2);
+  const fresh = new WhisperboxClient({ receiptDelayMs: 0, store: mem(), send: async () => {} });
+  await fresh.init();
+  for (const c of [fresh, lone]) { assert.ok(c.importFormFile(v2).ok); assert.equal(c.state().forms[fid].thankYou, "Thanks!"); }
+});

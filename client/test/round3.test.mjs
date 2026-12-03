@@ -104,6 +104,7 @@ test("FR-3: answers from the network have a budget", async () => {
     const ev = { v: 1, id: responseSubmitId(hex), type: "response.submit", hlc: { wall: Date.now(), ctr: 0, dev: "x" }, dev: "x", payload: { encryptedPayload: hex } };
     frames.push(bytes(JSON.stringify({ v: 1, type: "EVENT", event: ev })));
   }
+  const at = Date.now(); a.now = () => at;   // no refill while ingesting, however slow the machine is
   for (const f of frames) a.ingest([f]);
   assert.ok(a.diag.admDropBudget > 0, JSON.stringify({ d: a.diag, n: a.logResponses, e: a.lastError }));
   assert.ok(a.logResponses < 650, "fewer than all 650 taken (600 at once, then 10 a second)");

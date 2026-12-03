@@ -63,7 +63,7 @@ test("ASK (ADR 0029): names only the bucket; only the creator side answers, at o
   const cTx = c.diag.txTotal;
   const asks = []; const push = wire.push.bind(wire); wire.push = (m) => { if (m.from === b) asks.push(JSON.parse(new TextDecoder().decode(m.bytes))); return push(m); };
   b.importForm(`whisperbox://form?id=${fid}&by=${a.identity.address}`);
-  advance(30000);   // b's first ASK after 20 s
+  advance(45000);   // b's first ASK after 10-30 s (random)
   assert.ok(b.state().forms[fid], "the creator answered b's ASK with the form");
   const ask = asks.find((x) => x.type === "ASK");
   assert.ok(ask && !JSON.stringify(ask).includes(fid) && /^[0-9a-f]$/.test(ask.bucket), "the ASK names a bucket, not the form: " + JSON.stringify(ask));
